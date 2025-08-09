@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    
+    
+    
+    
+ 
+    
+    
+    
+    
+    
+    
+    
+  <meta charset="UTF-8" />
+  <title>Smart Math Quiz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(to bottom right, #0f2027, #203a43, #2c5364);
+      color: #ffffff;
+      overflow-x: hidden;
+    }
+    .header {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      padding: 20px;
+      font-size: 28px;
+      text-align: center;
+      font-weight: bold;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      position: relative;
+    }
+    .progress {
+      height: 8px;
+      background: #00ff9d;
+      width: 0%;
+      transition: width 0.4s ease;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+    }
+    .quiz-container {
+      max-width: 520px;
+      margin: 20px auto;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      text-align: center;
+      position: relative;
+      animation: fadeIn 0.8s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .quiz-container h1, .quiz-container h2 {
+      margin-bottom: 15px;
+      color: #ffffff;
+    }
+    .options button {
+      display: block;
+      width: 90%;
+      margin: 12px auto;
+      padding: 15px;
+      border: none;
+      border-radius: 10px;
+      font-size: 18px;
+      background: #e0ecff;
+      color: #111;
+      transition: transform 0.2s, background 0.3s;
+      cursor: pointer;
+      animation: fadeIn 0.5s ease;
+    }
+    .options button:hover {
+      transform: scale(1.02);
+      background: #cce4ff;
+    }
+    .options button.correct {
+      background: #a5f3a5 !important;
+      color: #0a7228;
+      font-weight: bold;
+    }
+    .options button.wrong {
+      background: #ffbaba !important;
+      color: #7a0000;
+      font-weight: bold;
+    }
+    .result, .timer, .score-track {
+      font-size: 18px;
+      margin-top: 10px;
+    }
+    .reward-float {
+      position: fixed;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.8);
+      font-size: 32px;
+      font-weight: bold;
+      color: #00ffae;
+      opacity: 0;
+      pointer-events: none;
+      animation: none;
+      z-index: 999;
+    }
+    .reward-float.show {
+      animation: popReward 0.8s ease-out forwards;
+    }
+    @keyframes popReward {
+      0% { opacity: 0; transform: translateX(-50%) translateY(0) scale(0.8); }
+      50% { opacity: 1; transform: translateX(-50%) translateY(-30px) scale(1.3); }
+      100% { opacity: 0; transform: translateX(-50%) translateY(-60px) scale(0.5); }
+    }
+  </style>
+</head>
+<body>
+<div class="header">
+  💰 Reward: $<span id="reward">0</span>
+  <div class="progress" id="rewardBar"></div>
+</div>
+
+
+
+
+
+<div class="quiz-container">
+  <h1>🧠 Math Quiz</h1>
+  <h2 id="question">Loading...</h2>
+  <div class="options" id="options"></div>
+  <div class="timer">⏱️ Time Left: <span id="time">15</span> sec</div>
+  <div class="result" id="result"></div>
+  <div class="score-track">✅ Correct: <span id="correct">0</span> | ❌ Wrong: <span id="wrong">0</span></div>
+  <button onclick="restartQuiz()" style="margin-top: 20px; padding: 10px 20px; font-size: 16px;">🔁 Restart Quiz</button>
+</div>
+<div class="reward-float" id="floatReward">+$0</div>
+<script>
+let reward = 0, correctCount = 0, wrongCount = 0, correctStreak = 0;
+let currentQuestion = {};
+let usedQuestions = new Set();
+let timer, timeLeft = 15;
+
+function getRandomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function generateUniqueQuestion() {
+  let attempts = 0;
+  while (attempts < 50) {
+    let ops = ['+', '-', '*', '/'];
+    let num1 = getRandomInt(1, 30);
+    let num2 = getRandomInt(1, 10);
+    let op = ops[getRandomInt(0, 3)];
+    if (op === '/' && num1 % num2 !== 0) num1 = num2 * getRandomInt(1, 10);
+    let qStr = `${num1} ${op} ${num2}`;
+    if (!usedQuestions.has(qStr)) {
+      usedQuestions.add(qStr);
+      let answer = Math.floor(eval(qStr));
+      let displayQ = qStr.replace('*', '×').replace('/', '÷');
+      return { q: displayQ, a: answer };
+    }
+    attempts++;
+  }
+  return null;
+}
+
+function updateRewardBar() {
+  let bar = document.getElementById("rewardBar");
+  let percent = Math.min(100, reward);
+  bar.style.width = percent + "%";
+}
+
+function showFloatReward(amount) {
+  let el = document.getElementById("floatReward");
+  el.textContent = (amount >= 0 ? "+$" : "-$") + Math.abs(amount);
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 800);
+}
+
+function generateQuestion() {
+  clearInterval(timer);
+  timeLeft = 15;
+  document.getElementById("time").textContent = timeLeft;
+  document.getElementById("result").textContent = "";
+
+  let q = generateUniqueQuestion();
+  if (!q) return;
+
+  currentQuestion = q;
+  document.getElementById("question").textContent = q.q;
+  const optionsDiv = document.getElementById("options");
+  optionsDiv.innerHTML = "";
+  let options = [q.a];
+  while (options.length < 4) {
+    let opt = q.a + getRandomInt(-10, 10);
+    if (!options.includes(opt) && opt >= 0) options.push(opt);
+  }
+  options.sort(() => Math.random() - 0.5);
+  options.forEach(opt => {
+    let btn = document.createElement("button");
+    btn.textContent = opt;
+    btn.onclick = () => checkAnswer(opt, btn);
+    optionsDiv.appendChild(btn);
+  });
+  startTimer();
+}
+
+function checkAnswer(selected, btn) {
+  clearInterval(timer);
+  let buttons = document.querySelectorAll(".options button");
+  buttons.forEach(b => b.disabled = true);
+  if (selected === currentQuestion.a) {
+    let bonus = ++correctStreak % 5 === 0 ? 10 : getRandomInt(3, 7);
+    reward += bonus;
+    correctCount++;
+    document.getElementById("result").textContent = `✅ Correct! +$${bonus}`;
+    btn.classList.add("correct");
+    showFloatReward(bonus);
+  } else {
+    correctStreak = 0;
+    let penalty = getRandomInt(1, 3);
+    reward = Math.max(0, reward - penalty);
+    wrongCount++;
+    document.getElementById("result").textContent = `❌ Wrong! -$${penalty}`;
+    btn.classList.add("wrong");
+    buttons.forEach(b => {
+      if (Number(b.textContent) === currentQuestion.a) b.classList.add("correct");
+    });
+    showFloatReward(-penalty);
+  }
+  document.getElementById("reward").textContent = reward;
+  document.getElementById("correct").textContent = correctCount;
+  document.getElementById("wrong").textContent = wrongCount;
+  updateRewardBar();
+  setTimeout(generateQuestion, 1500);
+}
+
+function startTimer() {
+  timer = setInterval(() => {
+    timeLeft--;
+    document.getElementById("time").textContent = timeLeft;
+    if (timeLeft <= 0) {
+      clearInterval(timer);
+      wrongCount++;
+      document.getElementById("wrong").textContent = wrongCount;
+      document.getElementById("result").textContent = "⏳ Time's up!";
+      setTimeout(generateQuestion, 1500);
+    }
+  }, 1000);
+}
+
+function restartQuiz() {
+  reward = 0;
+  correctCount = 0;
+  wrongCount = 0;
+  correctStreak = 0;
+  usedQuestions.clear();
+  document.getElementById("reward").textContent = 0;
+  document.getElementById("correct").textContent = 0;
+  document.getElementById("wrong").textContent = 0;
+  updateRewardBar();
+  generateQuestion();
+}
+
+generateQuestion();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="quiz-container" style="margin-bottom: 60px;">
+  
+  
+  <h2>📘 Article</h2>
+ 
+ 
+ 
+   <h2>🧭 The Ultimate Guide to Free Loan & Insurance Advice in the USA, Canada, and Australia</h2>
+     
+     
+     
+     
+       <h4>Feeling Lost with Loans or Insurance? You’re Not Alone.</h4>
+  <p>Here’s how to make smarter financial choices with free expert help in your country.</p>
+
+  <h2>💰 Why Free Financial Advice Matters More Than Ever</h2>
+  <p>Without expert guidance, it’s easy to fall into debt traps, underinsurance, or high-cost policies. Free advisory services—offered by banks, nonprofits, and government platforms—help you avoid that risk with tailored, no-cost support.</p>
+
+  <h3>🏦 Smarter Borrowing: Free Loan Advisory Services</h3>
+
+  <h3>🇺🇸 USA</h3>
+  <ul>
+    <li><strong>Bank of America</strong> – Loan calculators and in-person advisors.</li>
+    <li><strong>SoFi</strong> – Personal, student, and home loan consultations.</li>
+    <li><strong>NFCC</strong> – Non-profit guidance for credit and debt management.</li>
+  </ul>
+
+  <h3>🇨🇦 Canada</h3>
+  <ul>
+    <li><strong>RBC & TD Bank</strong> – Mortgage and personal loan help.</li>
+    <li><strong>Credit Canada</strong> – Budgeting and loan counseling.</li>
+    <li><strong>BMO</strong> – Financial help for newcomers and young adults.</li>
+  </ul>
+
+  <h3>🇦🇺 Australia</h3>
+  <ul>
+    <li><strong>NAB</strong> – Borrowing calculators and free reviews.</li>
+    <li><strong>Aussie Home Loans</strong> – Expert mortgage comparisons.</li>
+    <li><strong>MoneySmart</strong> – Government-backed tools for loans.</li>
+  </ul>
+
+  <h2>🛡️ Insurance Made Simple: Free Guidance by Country</h2>
+
+  <h3>🇺🇸 USA</h3>
+  <ul>
+    <li><strong>Policygenius</strong> – Compare life, auto, and renters insurance.</li>
+    <li><strong>GEICO</strong> – Virtual insurance advice tools.</li>
+    <li><strong>State Farm</strong> – Local and online insurance agents.</li>
+  </ul>
+
+  <h3>🇨🇦 Canada</h3>
+  <ul>
+    <li><strong>Manulife & Sun Life</strong> – Licensed agents with free support.</li>
+    <li><strong>Canada Life</strong> – Digital insurance consultations.</li>
+    <li><strong>Kanetix</strong> – Compare and choose the right policy online.</li>
+  </ul>
+
+  <h3>🇦🇺 Australia</h3>
+  <ul>
+    <li><strong>iSelect</strong> – Help with car, health, and travel insurance.</li>
+    <li><strong>Allianz Australia</strong> – Live chat with insurance advisors.</li>
+    <li><strong>CHOICE Australia</strong> – Independent insurance comparisons.</li>
+  </ul>
+
+  <h2>🧠 Benefits of Using Free Advisory Services</h2>
+  <ul>
+    <li>🚫 Avoid scams, hidden fees, or bad deals</li>
+    <li>✅ Make informed decisions with expert help</li>
+    <li>💵 Save money and time with better plans</li>
+    <li>🛡️ Get coverage that fits your budget and life</li>
+  </ul>
+
+  <h2>✅ Quick Tips Before You Start</h2>
+  <ul>
+    <li><strong>Know Your Needs</strong>: Be clear on what you want.</li>
+    <li><strong>Compare Before You Commit</strong>: Use free tools to evaluate.</li>
+    <li><strong>Verify Advisors</strong>: Ensure they’re licensed professionals.</li>
+    <li><strong>Ask Questions</strong>: Get all terms explained clearly.</li>
+  </ul>
+
+  <h2>❓ Frequently Asked Questions</h2>
+
+  <h3>Are free loan and insurance advisory services trustworthy?</h3>
+  <p>Yes. Many are backed by the government, licensed nonprofits, and major banks.</p>
+
+  <h3>Can I access these services online?</h3>
+  <p>Yes, most offer support via websites, apps, or phone—some even provide live chat.</p>
+
+  <h3>What’s the benefit of advisory help before choosing a loan?</h3>
+  <p>They guide you on better rates, repayment plans, and hidden terms to avoid.</p>
+
+  <h3>How do I know if an advisor is certified?</h3>
+  <p>Look for licensed status, official affiliations, or government recognition.</p>
+
+  <h3>Are comparison platforms safe to use?</h3>
+  <p>Yes—especially when platforms like Policygenius or iSelect are involved.</p>
+
+  <h2>📌 Final Thoughts</h2>
+  <p>You don’t need to pay to get quality financial guidance. In the USA, Canada, and Australia, free services are helping people make smarter decisions on loans and insurance every day.</p>
+  <p><strong>Before you sign that loan agreement or buy an insurance policy, explore these free options—you could save thousands and gain priceless peace of mind.</strong></p>
+     
+     
+ 
+</div>
+</body>
+</html>
